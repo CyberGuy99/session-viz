@@ -15,7 +15,7 @@ transcript.jsonl (+ subagent .jsonl) + git repo
         │
    scripts/build.py    ──►  dist/index.html   one file, JSON inlined, no external requests
         │
-   scripts/publish.sh  ──►  private URL       Cloudflare Workers static assets behind Cloudflare Access
+   Claude: artifact_files.py → publish_files ──►  private claude.ai artifact   (fallback: publish.sh → Cloudflare + Access)
 ```
 
 ## Components
@@ -26,7 +26,9 @@ transcript.jsonl (+ subagent .jsonl) + git repo
 
 **build.py** validates the narrative, inlines both JSON documents into `templates/index.html`, and writes `dist/index.html`. The template is vanilla JS that renders header/progress, a timeline rail, a per-file symbol accordion with inline diffs, and a discrepancies panel. It tolerates an empty narrative (renders facts only).
 
-**publish.sh** uploads `dist/` as static assets to a Cloudflare Worker whose hostnames (`session-viz.<sub>.workers.dev` and the preview wildcard `*-session-viz.<sub>.workers.dev`) are behind a Cloudflare Access email-OTP policy. Each session is a Worker version with its own preview alias, so it gets its own URL; `--production` promotes one to the main URL. It verifies Access by HTTP before uploading and again after.
+**Publishing** defaults to a claude.ai artifact, which is private to its owner until they share it, so no hosting or access control of our own is needed. `artifact_files.py` (read-only) lists `dist/` as `publish_files` batches, `index.html` first, and refuses any page that loads from another host. Claude makes the tool call, because only Claude has the artifact server, and keeps `{slug, url}` in `artifact.json` beside `dist/` so later runs update the same URL. A project site is one multi-file artifact, so its relative links between pages still resolve.
+
+**publish.sh** (fallback, for viewers outside the claude.ai org) uploads `dist/` as static assets to a Cloudflare Worker whose hostnames (`session-viz.<sub>.workers.dev` and the preview wildcard `*-session-viz.<sub>.workers.dev`) are behind a Cloudflare Access email-OTP policy. Each session is a Worker version with its own preview alias, so it gets its own URL; `--production` promotes one to the main URL. It verifies Access by HTTP before uploading and again after.
 
 **project.py** (project mode) runs extract.py + build.py over every main transcript in `~/.claude/projects/<encoded-cwd>/` and writes a static site: `dist/index.html` (session list from `templates/project.html`) plus `dist/s/<session-id>/index.html` per session, each with a back-link. Facts, summaries and a cache key live in the per-session dir the skill already uses (`~/.cache/session-viz/<session-id>/`), so a narrative the skill writes there shows up on the next run. Claude is not invoked; sessions without a valid narrative render facts-only and are listed with the command that generates one.
 

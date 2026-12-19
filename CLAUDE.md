@@ -2,8 +2,8 @@
 
 ## Stack
 - Python 3.10+ (stdlib; optional: jsonschema, tree-sitter, PyYAML), vanilla JS/HTML
-- No package manager required; wrangler (npm) for deploy only
-- Deploy target: Cloudflare Workers static assets behind Cloudflare Access (Pages is redirected to Workers by wrangler ≥ 4.148)
+- No package manager required; wrangler (npm) for the Cloudflare fallback only
+- Deploy target: private claude.ai artifact via the artifact server's publish_files (owner-only until shared). Fallback for viewers outside the claude.ai org: Cloudflare Workers static assets behind Cloudflare Access
 
 ## Conventions
 - scripts/ are CLIs with argparse; no side effects outside --out paths
@@ -15,7 +15,7 @@
 - Test: `pytest -q`
 - Extract: `python3 scripts/extract.py --session latest -o facts.json`
 - Build: `python3 scripts/build.py facts.json narrative.json -o dist/index.html`
-- Publish: `scripts/publish.sh dist <session-id>`
+- Publish: `python3 scripts/artifact_files.py dist` → pass its batches to publish_files (SKILL.md §5); fallback `scripts/publish.sh dist <session-id>`
 - Project site: `python3 scripts/project.py` (all sessions of this project → `~/.cache/session-viz/project-*/dist/`)
 - Replay check (§7.1): `python3 scripts/extract.py --session latest --verify`
 

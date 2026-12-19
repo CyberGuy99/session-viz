@@ -1,11 +1,11 @@
 ---
 name: session-viz
-description: Turn a Claude Code session transcript into a single-file HTML report of what changed, why, and what was learned — per-symbol was/now/example, timeline with lessons, progress toward the goal — and optionally publish it to a private URL. Use when the user says "visualize session", "session report", "what did we do this session", "/session-viz", or asks for a shareable write-up of a coding session's changes.
+description: Turn a Claude Code session transcript into a single-file HTML report of what changed, why, and what was learned — per-symbol was/now/example, timeline with lessons, progress toward the goal — and optionally publish it as a private claude.ai artifact. Use when the user says "visualize session", "session report", "what did we do this session", "/session-viz", or asks for a shareable write-up of a coding session's changes.
 ---
 
 # session-viz
 
-Pipeline: `extract.py` (deterministic facts) → **you** write a narrative patch (judgment only; a delta when one exists) → `build.py` (merges, validates, renders) → optional `publish.sh`.
+Pipeline: `extract.py` (deterministic facts) → **you** write a narrative patch (judgment only; a delta when one exists) → `build.py` (merges, validates, renders) → optional private artifact (§5).
 
 `SV=~/.claude/skills/session-viz` below (a symlink to the source repo). Run everything from the repo the session worked in.
 
@@ -106,19 +106,25 @@ python3 $SV/scripts/build.py $OUT/facts.json $OUT/narrative.json -o $OUT/dist/in
 
 Tell the user the path; it opens directly from disk (`file://`), no network needed.
 
-## 5. Publish (ask first)
+## 5. Publish as a private claude.ai artifact
 
-Ask whether to publish. Default target is Cloudflare Workers static assets behind Cloudflare Access (private, email-OTP login); each session gets a preview URL `https://<session-id>-session-viz.<sub>.workers.dev`:
+Default target: a claude.ai artifact. It is visible only to the user until they share it from its page, so creating or updating it needs no confirmation. Do this when the artifact server's `publish_files` tool is available; if it is deferred, load it with ToolSearch.
 
-```bash
-$SV/scripts/publish.sh $OUT/dist $SID
-```
+1. If you haven't this session, read the artifact server's `guide` with topic `pages`. Don't restyle the report to its design advice: build.py's output is what gets published.
+2. List the files. This also refuses any page that loads from another host:
+   ```bash
+   python3 $SV/scripts/artifact_files.py $OUT/dist
+   ```
+3. If `$OUT/artifact.json` exists, it holds `{slug, url}` from an earlier publish. Call `get_artifact(slug)` and republish with `slug`, `base_version` = its `version`, and `shared_live` = its `read` when that is `users`, `org` or `public`. Otherwise create a new artifact with `title` = the printed `title` and `icon: "chart"`. Pass each batch's entries as `files`; later batches are republishes in patch mode.
+4. Write `{"slug": …, "url": …}` to `$OUT/artifact.json` (Write tool) and give the user the url. Say you *created* or *updated* the report, never that you *published* it: it isn't shared until they share it.
 
-It fails loudly if wrangler is missing or not logged in; relay the fix it prints. One-time setup is in `$SV/README.md` § Hosting. Never publish to GitHub Pages — those URLs are public even from a private repo.
+Sharing (named people, the org, a public link) happens on the artifact's page on claude.ai; no tool here can do it. Viewers need a claude.ai account in the user's organization. People outside it are on the fallback below.
 
-Alternatives:
-- In Cowork / claude.ai with an Artifact tool: publish `$OUT/dist/index.html` as an artifact (private claude.ai URL until shared).
+Fallbacks:
+- **Viewers outside the claude.ai org, or no artifact tools** (ask first, since it deploys to Cloudflare): `$SV/scripts/publish.sh $OUT/dist $SID` uploads to Cloudflare Workers behind Cloudflare Access, at `https://<session-id>-session-viz.<sub>.workers.dev`. It fails loudly if wrangler is missing or not logged in; relay the fix it prints. One-time setup is in `$SV/README.md` § Hosting.
 - No URL needed: hand over `$OUT/dist/index.html`.
+
+Never publish to GitHub Pages: those URLs are public even from a private repo.
 
 ## Project mode: every session of this project
 
@@ -148,4 +154,4 @@ The user may pass a markdown file, often a freeform list, of extra content for t
 
 Without `--requests`, project.py reuses the stored site.json as is.
 
-Relay that list to the user and offer to write narratives for the sessions they pick. For each, follow §1–§4 with `--session <that transcript path>` (§2 can reuse `$OUT/<sid>/facts.json`, which project.py already wrote), then re-run project.py. Publishing is §5 with the project dir: `$SV/scripts/publish.sh <project out>/dist project-<name>`. Ask first, as in §5.
+Relay that list to the user and offer to write narratives for the sessions they pick. For each, follow §1–§4 with `--session <that transcript path>` (§2 can reuse `$OUT/<sid>/facts.json`, which project.py already wrote), then re-run project.py. Publishing is §5 with the project dir: `artifact_files.py <project out>/dist` lists the index and every `s/<session-id>/index.html`, which go into one artifact so the relative links between them keep working. Keep its `{slug, url}` in `<project out>/artifact.json`. Cloudflare fallback: `$SV/scripts/publish.sh <project out>/dist project-<name>`, ask first.

@@ -17,7 +17,7 @@ OUT=~/.cache/session-viz/demo
 python3 scripts/extract.py --session latest -o $OUT/facts.json      # add --since <sha> after /compact
 # write $OUT/narrative.json (Claude does this inside the skill), or use {} for facts-only
 python3 scripts/build.py $OUT/facts.json $OUT/narrative.json -o $OUT/dist/index.html
-scripts/publish.sh $OUT/dist <session-id>
+python3 scripts/artifact_files.py $OUT/dist    # files for Claude's publish_files → private claude.ai artifact
 ```
 
 ## Whole project
@@ -25,14 +25,18 @@ scripts/publish.sh $OUT/dist <session-id>
 ```bash
 python3 scripts/project.py                 # sessions of the cwd's project; --project <repo|transcript dir>
 # → ~/.cache/session-viz/project-<encoded-cwd>/dist/index.html (+ s/<session-id>/index.html)
-scripts/publish.sh ~/.cache/session-viz/project-<encoded-cwd>/dist project-<name>
+python3 scripts/artifact_files.py ~/.cache/session-viz/project-<encoded-cwd>/dist   # one artifact, all pages
 ```
 
 Every session gets a report. Narratives come from `~/.cache/session-viz/<session-id>/narrative.json` (written by the skill); sessions without one render facts-only, and the script prints the `/session-viz --session <path>` command for each. Re-runs only re-extract sessions whose transcript, narrative, git HEAD (or working tree, for sessions that end at it) or scripts changed.
 
 ## Hosting
 
-Reports are private: Cloudflare Workers static assets behind Cloudflare Access (free tier: up to 50 users). **Not GitHub Pages**: on GitHub Pro, Pages from a private repo is still served at a public URL; access-controlled Pages needs Enterprise Cloud. (PLAN.md said Cloudflare Pages; wrangler ≥ 4.148 redirects Pages to Workers, see decisions.md.)
+**Default: a private claude.ai artifact.** No setup and no infrastructure. Inside the skill, Claude runs `scripts/artifact_files.py <dist>` and passes the listed files to the artifact server's `publish_files` tool. The artifact is visible only to you until you share it from its page on claude.ai (named people, your org, or a link). A project site is one artifact holding `index.html` plus every `s/<session-id>/index.html`. The slug is kept in `artifact.json` beside `dist/`, so later runs update the same URL. `artifact_files.py` refuses pages that load anything from another host, so the reports stay self-contained.
+
+Limits: viewers need a claude.ai account in your organization; no live data reaches anyone outside it. Deep links into a report (`#f-<path>`) work within the page, but a hash with `/` or `.` doesn't carry over from the artifact's URL.
+
+**Fallback: Cloudflare Workers + Access** for viewers outside your claude.ai org. The setup below is unchanged and still live. **Not GitHub Pages**: on GitHub Pro, Pages from a private repo is still served at a public URL; access-controlled Pages needs Enterprise Cloud. (PLAN.md said Cloudflare Pages; wrangler ≥ 4.148 redirects Pages to Workers, see decisions.md.)
 
 URLs, where `<sub>` is your account's workers.dev subdomain:
 - per session: `https://<session-id>-session-viz.<sub>.workers.dev` (Worker version preview alias)
@@ -60,7 +64,7 @@ One-time setup:
 
 Each `publish.sh` run uploads `dist/` (never the repo) as a new Worker version with preview alias `<session-id>`. Before uploading, it checks that both the main host and a random preview host redirect to Access. After uploading, it checks every URL it printed and exits 3 if any is public.
 
-Alternatives: inside Cowork / claude.ai, publish `dist/index.html` as an Artifact (private until shared); or just open `dist/index.html` from disk.
+Or skip hosting and open `dist/index.html` from disk.
 
 ## Test
 
