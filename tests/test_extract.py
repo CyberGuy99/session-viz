@@ -246,3 +246,27 @@ def test_git_output_with_binary_bytes_does_not_crash(tmp_path):
     git_out(tmp_path, "add", "x.png")
     out = extract.git(str(tmp_path), "show", ":x.png")
     assert out is not None and out.startswith("�PNG")
+
+
+def test_branch_comes_from_the_analysed_repo(tmp_path):
+    launched = setup_repo(tmp_path)
+    git(launched, "checkout", "-qb", "feature/launched")
+    other = tmp_path / "other"
+    other.mkdir()
+    git(other, "init", "-q", "-b", "main")
+    git(other, "config", "user.email", "t@t")
+    git(other, "config", "user.name", "t")
+    (other / "x.py").write_text("X = 1\n")
+    git(other, "add", ".")
+    git(other, "commit", "-qm", "x", "--date", "2025-01-01T00:00:00Z")
+    t = T(launched)
+    for r in t.lines:
+        r["gitBranch"] = "feature/launched"
+    t.prompt("hi")
+    t.lines[-1]["gitBranch"] = "feature/launched"
+    path = t.write(tmp_path / "s.jsonl")
+
+    own, _ = extract.extract(path, None, None)
+    assert own["session"]["git_branch"] == "feature/launched"
+    elsewhere, _ = extract.extract(path, str(other), None)
+    assert elsewhere["session"]["git_branch"] == "main"

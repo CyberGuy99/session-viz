@@ -923,6 +923,23 @@ def build_tasks(t: Transcript) -> list[dict]:
     return [tasks[k] for k in order]
 
 
+def session_branch(t: "Transcript", repo_root: str, end_sha: str | None) -> str | None:
+    """The transcript records the branch of the repo it was launched in. When --repo points
+    elsewhere, that branch is wrong: report the analysed repo's own branch instead (the branch
+    holding the end commit, else the checked-out one)."""
+    recorded = next((r.get("gitBranch") for r in t.records if r.get("gitBranch")), None)
+    launched = (git(t.cwd, "rev-parse", "--show-toplevel") or "").strip() if t.cwd else ""
+    if launched and os.path.realpath(launched) == repo_root:
+        return recorded
+    if end_sha:
+        names = (git(repo_root, "branch", "--format=%(refname:short)", "--contains", end_sha)
+                 or "").split()
+        if names:
+            return names[0]
+    head = (git(repo_root, "rev-parse", "--abbrev-ref", "HEAD") or "").strip()
+    return head if head and head != "HEAD" else None
+
+
 def extract(session: Path, repo: str | None, since: str | None, until: str | None = None,
             upto: str | None = None) -> tuple[dict, dict]:
     t = Transcript(session, upto=upto)
@@ -1080,7 +1097,7 @@ def extract(session: Path, repo: str | None, since: str | None, until: str | Non
         "end_ref": end_sha or "worktree", "end_ref_basis": end_basis,
         "compacted": t.compacted, "outside_repo_files": sorted(outside), "ignored_files": sorted(ignored),
         "pre_existing_files": sorted(preexisting),
-        "git_branch": next((r.get("gitBranch") for r in t.records if r.get("gitBranch")), None),
+        "git_branch": session_branch(t, repo_root, end_sha) if top else None,
     }
     facts = {"schema_version": 1, "session": session, "files": files, "tasks": build_tasks(t),
              "events": events,
